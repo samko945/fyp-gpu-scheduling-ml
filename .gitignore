@@ -1,0 +1,5 @@
+.DS_Store
+trace-data/
+*.webloc
+paper/*.pdf
+paper/philly/*.pdf
