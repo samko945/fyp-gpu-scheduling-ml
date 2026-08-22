@@ -40,6 +40,20 @@ def load_jobs(path):
 
 
 # Load machines from parquet as {machine_id: n_gpus}
+# Sorted by number (m2 before m10), so ties go to the lowest id
 def load_machines(path):
     df = pd.read_parquet(path)
-    return dict(zip(df["machine_id"], df["n_gpus"].astype(int)))
+
+    # Collect (number, machine_id, n_gpus) for each machine, e.g. (10, "m10", 8)
+    rows = []
+    for row in df.itertuples(index=False):
+        number = int(row.machine_id[1:])  # "m10" -> 10
+        rows.append((number, row.machine_id, int(row.n_gpus)))
+
+    # Sorting tuples compares the first item (the number) first
+    rows.sort()
+
+    machines = {}
+    for number, machine_id, n_gpus in rows:
+        machines[machine_id] = n_gpus
+    return machines
