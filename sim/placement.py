@@ -31,3 +31,11 @@ def place_best_fit(free, n):
         placement[biggest] = take
         remaining = remaining - take
     return placement
+
+
+class BestFit:
+    def place(self, free, n):
+        return place_best_fit(free, n)
+
+    def commit(self, placement):
+        pass

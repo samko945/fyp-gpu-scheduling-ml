@@ -3,7 +3,7 @@ source ~/.venvs/myenv/bin/activate
 python -m pytest tests/test_placement.py -v
 """
 
-from sim.placement import place_best_fit
+from sim.placement import place_best_fit, BestFit
 
 FREE = {"A": 2, "B": 3, "C": 8}
 
@@ -26,3 +26,7 @@ def test_spreads_across_fewest_machines_when_none_fits():
 def test_returns_none_when_cluster_too_small():
     # Only 13 GPUs free in total
     assert place_best_fit(FREE, 14) is None
+
+
+def test_place_returns_none_when_too_big():
+    assert BestFit().place(FREE, 14) is None
