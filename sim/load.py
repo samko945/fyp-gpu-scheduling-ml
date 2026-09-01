@@ -1,8 +1,20 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import pandas as pd
 
 # Trace start; submit times are seconds from here
 TRACE_START = pd.Timestamp("2017-09-24 14:03:27")
+
+
+# Split a job ID into two numbers, used to break ties between jobs
+# submitted in the same second (lower number = arrived earlier)
+# "application_1504131676014_19342" -> (1504131676014, 19342)
+def parse_job_id(job_id):
+    parts = job_id.split("_")
+    # when the dataset's scheduler/resource-manager last restarted (jobs share it)
+    rm_epoch = int(parts[1])
+    # the job's number within that run, (counting up from the restart)
+    counter = int(parts[2])
+    return rm_epoch, counter
 
 
 # One job in the simulation
@@ -15,6 +27,17 @@ class Job:
     vc: str
     user: str
     status: str
+    # The two numbers inside the dataset's job_id (not new data about the job).
+    # Filled automatically, not passed in (init=False). Only used to break ties
+    rm_epoch: int = field(init=False)
+    counter: int = field(init=False)
+
+    # Runs right after a Job is created
+    def __post_init__(self):
+        rm_epoch, counter = parse_job_id(self.job_id)
+        # Job is frozen, so self.rm_epoch = ... is blocked; this sets it once
+        object.__setattr__(self, "rm_epoch", rm_epoch)
+        object.__setattr__(self, "counter", counter)
 
 
 # Load jobs from parquet, sorted by submit time
