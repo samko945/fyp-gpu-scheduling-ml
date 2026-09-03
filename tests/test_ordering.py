@@ -4,15 +4,15 @@ python -m pytest tests/test_ordering.py -v
 """
 
 from sim.load import Job
-from sim.ordering import fcfs_key
+from sim.ordering import fcfs_key, sjf_oracle_key
 
 
 # helper function for job testing
-def make_job(job_id, submit):
+def make_job(job_id, submit, duration_s=100):
     return Job(
         job_id=job_id,
         submit=submit,
-        duration_s=100,
+        duration_s=duration_s,
         gpu_demand=1,
         vc="vc",
         user="u",
@@ -39,3 +39,17 @@ def test_fcfs_same_submit_uses_rm_epoch_before_counter():
     a = make_job("application_2_1", submit=0)
     b = make_job("application_1_500", submit=0)
     assert sorted([a, b], key=fcfs_key) == [b, a]
+
+
+def test_sjf_shortest_first():
+    # Shorter job wins even though it was submitted later
+    long = make_job("application_1_1", submit=0, duration_s=500)
+    short = make_job("application_1_2", submit=10, duration_s=50)
+    assert sorted([long, short], key=sjf_oracle_key) == [short, long]
+
+
+def test_sjf_same_duration_falls_back_to_tie_break():
+    # Same duration: earlier submit wins, as in FCFS
+    late = make_job("application_1_1", submit=10, duration_s=50)
+    early = make_job("application_1_2", submit=5, duration_s=50)
+    assert sorted([late, early], key=sjf_oracle_key) == [early, late]
