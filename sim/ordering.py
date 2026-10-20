@@ -16,3 +16,15 @@ def fcfs_key(job):
 def sjf_oracle_key(job):
     # (x,) is a one-item tuple (+) joins tuples
     return (job.duration_s,) + tie_break(job)
+
+
+# ML-only: like SJF, but sorts by each job's estimated duration, not its true one.
+# estimates = {job_id: estimated seconds}, from a predictor (Learned model or VC median baseline).
+#
+# Why a function inside a function: simulate calls key(job) with only the job, but the estimates live in a separate dict. make_ml_key(estimates) returns ml_key, which takes just a job but still remembers the dict.
+def make_ml_key(estimates):
+    def ml_key(job):
+        # this job's estimate, then the usual tie-break(every job in the same VC gets the same estimate)
+        return (estimates[job.job_id],) + tie_break(job)
+
+    return ml_key

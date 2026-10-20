@@ -4,7 +4,7 @@ python -m pytest tests/test_ordering.py -v
 """
 
 from sim.load import Job
-from sim.ordering import fcfs_key, sjf_oracle_key
+from sim.ordering import fcfs_key, make_ml_key, sjf_oracle_key
 
 
 # helper function for job testing
@@ -53,3 +53,19 @@ def test_sjf_same_duration_falls_back_to_tie_break():
     late = make_job("application_1_1", submit=10, duration_s=50)
     early = make_job("application_1_2", submit=5, duration_s=50)
     assert sorted([late, early], key=sjf_oracle_key) == [early, late]
+
+
+def test_ml_key_shortest_estimate_first():
+    # Orders by estimate, not true duration: a is really longer but estimated shorter
+    a = make_job("application_1_1", submit=10, duration_s=500)
+    b = make_job("application_1_2", submit=0, duration_s=50)
+    key = make_ml_key({a.job_id: 5, b.job_id: 60})
+    assert sorted([b, a], key=key) == [a, b]
+
+
+def test_ml_key_same_estimate_uses_tie_break():
+    # Equal estimates: earlier submit first
+    a = make_job("application_1_1", submit=10)
+    b = make_job("application_1_2", submit=0)
+    key = make_ml_key({a.job_id: 5, b.job_id: 5})
+    assert sorted([a, b], key=key) == [b, a]
