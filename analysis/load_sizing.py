@@ -6,7 +6,7 @@
 
 from sim.cluster import Cluster
 from sim.engine import simulate
-from sim.load import load_jobs, load_machines
+from sim.load import load_jobs, load_machines, shrink
 from sim.metrics import mean_wait, p95_wait
 from sim.ordering import fcfs_key
 from sim.placement import BestFit
@@ -15,25 +15,8 @@ from sim.recorder import Recorder
 jobs = load_jobs("data/jobs.parquet")
 machines = load_machines("data/machines.parquet")
 
-
-# Keep the same fraction of each machine size, so the 2-GPU / 8-GPU mix stays the same
-def shrink(machines, fraction):
-    # Group machine IDs by GPU count: {2: [ids, ...], 8: [ids...]}
-    by_size = {}
-    for m, n_gpus in machines.items():
-        if n_gpus not in by_size:
-            by_size[n_gpus] = []
-        by_size[n_gpus].append(m)
-
-    # From each group, keep the first `keep` machines
-    smaller = {}
-    for n_gpus, ids in by_size.items():
-        keep = round(len(ids) * fraction)
-        for m in ids[:keep]:
-            smaller[m] = n_gpus
-    return smaller
-
-
+# Cluster sizes to try (fraction of machines kept)
+# selected 50% = 1,248/2,490 GPUs: the first size with a clear queue using FCFS that is not extreme
 SIZES = [0.4, 0.45, 0.5, 0.55, 0.6, 0.7]
 
 for fraction in SIZES:

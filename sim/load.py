@@ -80,3 +80,22 @@ def load_machines(path):
     for number, machine_id, n_gpus in rows:
         machines[machine_id] = n_gpus
     return machines
+
+
+# Shrink the cluster to a fraction of its machines, to create queueing.
+# Keeps the same fraction of each machine size, so the 2-GPU / 8-GPU mix stays the same.
+def shrink(machines, fraction):
+    # Group machine IDs by GPU count: {2: [ids, ...], 8: [ids...]}
+    by_size = {}
+    for m, n_gpus in machines.items():
+        if n_gpus not in by_size:
+            by_size[n_gpus] = []
+        by_size[n_gpus].append(m)
+
+    # From each group, keep the first `keep` machines
+    smaller = {}
+    for n_gpus, ids in by_size.items():
+        keep = round(len(ids) * fraction)
+        for m in ids[:keep]:
+            smaller[m] = n_gpus
+    return smaller
