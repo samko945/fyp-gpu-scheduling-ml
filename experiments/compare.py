@@ -6,6 +6,7 @@
 import pandas as pd
 
 from model.baseline import median_estimates
+from model.rf import rf_estimates
 from model.split import TRAIN_CUTOFF
 from sim.cluster import Cluster
 from sim.engine import simulate
@@ -20,15 +21,18 @@ CLUSTER_FRACTION = 0.5
 jobs = load_jobs("data/jobs.parquet")
 machines = shrink(load_machines("data/machines.parquet"), CLUSTER_FRACTION)
 
-# Estimated duration for every job {job_id: seconds}, derived from training rows only.
-# Made once before the runs, so every scheduler sees the same numbers. Initially a VC median, then a learned model (RF) gives the same kind of dict.
-estimates = median_estimates(pd.read_parquet("data/jobs.parquet"), TRAIN_CUTOFF)
+# Estimated duration for every job {job_id: seconds}, one dict per predictor, each learned from training rows only.
+# Made once before the runs, so every scheduler sees the same numbers.
+jobs_df = pd.read_parquet("data/jobs.parquet")
+median = median_estimates(jobs_df, TRAIN_CUTOFF)
+rf = rf_estimates(jobs_df, TRAIN_CUTOFF)
 
 # name: ordering key
 SCHEDULERS = {
     "FCFS": fcfs_key,
     "SJF-oracle": sjf_oracle_key,
-    "ML-only (median)": make_ml_key(estimates),
+    "ML-only (median)": make_ml_key(median),
+    "ML-only (RF)": make_ml_key(rf),
 }
 
 print(
