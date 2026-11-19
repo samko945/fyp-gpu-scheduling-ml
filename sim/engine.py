@@ -39,7 +39,8 @@ def simulate(jobs, cluster, key, placement, recorder):
         for job in sorted(queue, key=key):
             p = placement.place(cluster.free, job.gpu_demand)
             if p is None:
-                continue  # skip-ahead (if the job doesn't fit try the next job instead)
+                # skip-ahead: the job doesn't fit (not enough free GPUs, or a small job has no single machine with room), so try the next job instead
+                continue
             cluster.allocate(job.job_id, p)
             # Commit tells the policy the job really started, so it can update its memory (e.g. Round Robin moves on). Skipped jobs never get here
             placement.commit(p)

@@ -97,6 +97,23 @@ def test_job_arriving_as_gpus_free_starts_without_waiting():
     assert rows["application_1_2"]["start"] == 100
 
 
+def test_small_job_waits_for_one_machine_instead_of_splitting():
+    # Two 4-GPU machines. Jobs 1 and 2 (3 GPUs each) leave 1 GPU free on each machine.
+    # Job 3 needs 2: there are 2 free in total, but on two machines, so it waits rather than splitting 1 + 1.
+    # Job 4 needs 1, fits, and starts ahead of it (skip-ahead).
+    # When job 1 ends at 100, m1 has room, so job 3 starts there, on one machine.
+    jobs = [
+        make_job(1, submit=0, duration_s=100, gpu_demand=3),
+        make_job(2, submit=1, duration_s=1000, gpu_demand=3),
+        make_job(3, submit=2, duration_s=50, gpu_demand=2),
+        make_job(4, submit=3, duration_s=500, gpu_demand=1),
+    ]
+    rows = run(jobs, {"m1": 4, "m2": 4})
+    assert rows["application_1_4"]["start"] == 3  # passed job 3
+    assert rows["application_1_3"]["start"] == 100  # waited for a machine with room
+    assert rows["application_1_3"]["placement"] == {"m1": 2}  # all on one machine
+
+
 def test_skip_ahead_starts_smaller_job_behind_big_one():
     # Job 1 holds 2 of 4 GPUs. Job 2 (4 GPUs) is first in FCFS order but doesn't fit, so job 3 (2 GPUs) starts ahead of it. Otherwise 2 GPUs would sit idle while the big job waits
     jobs = [
