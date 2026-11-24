@@ -54,3 +54,17 @@ def test_same_result_every_run():
         ]
     )
     assert rf_estimates(jobs, CUTOFF) == rf_estimates(jobs, CUTOFF)
+
+
+# The tuned settings must actually change the model: with min_samples_leaf as big as the training set, every tree is one leaf, so every job gets the same estimate
+def test_min_samples_leaf_reaches_the_model():
+    jobs = make_jobs(
+        [
+            ("a1", "A", 1, 10, True),
+            ("a2", "A", 8, 1000, True),
+            ("a3", "A", 2, 300, True),
+        ]
+    )
+    estimates = rf_estimates(jobs, CUTOFF, min_samples_leaf=3)
+    assert len(set(estimates.values())) == 1
+    assert len(set(rf_estimates(jobs, CUTOFF, min_samples_leaf=1).values())) > 1

@@ -23,21 +23,22 @@ def features(df, vcs):
 #   - splits reduce variance (squared error)
 #   - each leaf holds the average label of its training jobs,
 #   - the forest averages the answers of the trees instead of a majority vote
-def rf_estimates(df, cutoff):
+# min_samples_leaf and max_depth are the two tuned settings. The defaults are the values chosen on the validation block (analysis/rf_tuning.py)
+def rf_estimates(df, cutoff, min_samples_leaf=100, max_depth=5):
     train_df = train_rows(df, cutoff)
     vcs = sorted(train_df["vc"].unique())  # sorted, so column order never changes
 
-    # Build the forest. Each setting has its own comment (all are scikit-learn defaults)
+    # Build the forest. Each setting has its own comment
     rf = RandomForestRegressor(
         n_estimators=100,  # 100 trees
         bootstrap=True,  # each tree learns from its own bootstrap sample of the data
         max_features=1.0,  # every split looks at ALL features
-        max_depth=None,  # no depth limit: trees grow until leaves are pure which can overfit
-        min_samples_leaf=1,  # a leaf may hold just 1 job -> can overfit
+        max_depth=max_depth,  # how deep a tree may grow (None = no limit); shallower = less overfitting
+        min_samples_leaf=min_samples_leaf,  # fewest jobs a leaf may hold; larger = smoother, less overfitting
         random_state=0,  # fixes the bootstrap randomness, so the same trees every run
         n_jobs=1,  # one CPU core: trees are averaged in the same order, so exactly the same result every run
     )
-    # TODO: hyperparameters: max_depth and min_samples_leaf are the common controls for overfitting; tune them on validation data.
+    # TODO: n_estimators and max_features are not tuned, only max_depth and min_samples_leaf
 
     # Train
     # Label = logarithmic duration, not seconds: durations run from 1s to days, and on raw seconds the few multi-day jobs would dominate the errors.

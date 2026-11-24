@@ -5,7 +5,7 @@ python -m pytest tests/test_split.py -v
 
 import pandas as pd
 
-from model.split import TRAIN_CUTOFF, train_rows
+from model.split import TRAIN_CUTOFF, VAL_CUTOFF, train_rows, val_rows
 
 CUTOFF = pd.Timestamp("2017-11-10 00:00")
 
@@ -40,3 +40,39 @@ def test_job_ending_at_cutoff_is_kept():
 def test_count_matches():
     jobs = pd.read_parquet("data/jobs.parquet")
     assert len(train_rows(jobs, TRAIN_CUTOFF)) == 77892 - 965
+
+
+# Validation rows: submitted in [start, end) and finished by end
+def test_val_rows_keeps_only_jobs_submitted_and_done_in_block():
+    start, end = pd.Timestamp("2017-11-09 00:00"), CUTOFF
+    jobs = make_jobs(
+        [
+            (
+                "2017-11-08 10:00",
+                "2017-11-08 12:00",
+            ),  # drop: submitted before the block
+            (
+                "2017-11-09 00:00",
+                "2017-11-09 12:00",
+            ),  # keep: submitted at the block start
+            (
+                "2017-11-09 10:00",
+                "2017-11-10 12:00",
+            ),  # drop: still running at the cut-off
+            (
+                "2017-11-10 00:00",
+                "2017-11-10 01:00",
+            ),  # drop: submitted at the cut-off (test)
+        ]
+    )
+    assert list(val_rows(jobs, start, end).index) == [1]
+
+
+# On the real data: the last 15% of training jobs, minus those still running at the cut-off
+def test_validation_counts_match():
+    jobs = pd.read_parquet("data/jobs.parquet")
+    block = jobs[
+        (jobs["submitted_time"] >= VAL_CUTOFF) & (jobs["submitted_time"] < TRAIN_CUTOFF)
+    ]
+    assert len(block) == 11684
+    assert len(val_rows(jobs, VAL_CUTOFF, TRAIN_CUTOFF)) == 10867
