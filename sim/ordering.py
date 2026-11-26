@@ -1,6 +1,8 @@
 # Ordering: decides which waiting job starts next
 # Each policy is a key function: job -> tuple. The waiting queue is sorted by it, smallest first. Tuples compare item by item, so later items only matter when the earlier ones are equal.
 
+from model.rf import job_row, predict_one
+
 
 # shared tie-break for every policy: submit time, then job ID order
 def tie_break(job):
@@ -28,3 +30,21 @@ def make_ml_key(estimates):
         return (estimates[job.job_id],) + tie_break(job)
 
     return ml_key
+
+
+# ML-only with history: like make_ml_key, but the estimate is made inside the run, from that run's history.
+# The recorder keeps the history (sim/recorder.py), so the RF only sees jobs that finished in THIS run.
+# The estimate is made the first time the job is sorted (the pass at its submit) and then kept.
+# A fresh key per run, together with that run's Recorder.
+def make_rf_history_key(rf, vcs, recorder):
+    # TODO: estimate fixed at submit, not updated as more jobs finish while it waits
+    estimates = {}  # job_id -> estimate in seconds, made once
+
+    def key(job):
+        if job.job_id not in estimates:
+            estimates[job.job_id] = predict_one(
+                rf, job_row(job, vcs, recorder.snapshot(job))
+            )
+        return (estimates[job.job_id],) + tie_break(job)
+
+    return key

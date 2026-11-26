@@ -8,10 +8,11 @@
 import pandas as pd
 
 from model.baseline import median_estimates
-from model.rf import rf_estimates
+from model.rf import rf_estimates, train_rf_with_history
 from model.split import TRAIN_CUTOFF
 from sim.cluster import Cluster
 from sim.engine import simulate
+from sim.recorder import Recorder
 from sim.load import load_jobs, load_machines, shrink
 from sim.metrics import (
     W_END,
@@ -22,9 +23,8 @@ from sim.metrics import (
     p95_wait,
     to_seconds,
 )
-from sim.ordering import fcfs_key, make_ml_key, sjf_oracle_key
+from sim.ordering import fcfs_key, make_rf_history_key, make_ml_key, sjf_oracle_key
 from sim.placement import BestFit, LeastLoaded, RoundRobin
-from sim.recorder import Recorder
 
 CLUSTER_FRACTION = 0.5
 
@@ -36,18 +36,24 @@ machines = shrink(load_machines("data/machines.parquet"), CLUSTER_FRACTION)
 jobs_df = pd.read_parquet("data/jobs.parquet")
 median = median_estimates(jobs_df, TRAIN_CUTOFF)
 rf = rf_estimates(jobs_df, TRAIN_CUTOFF)
+# RF with history: trained once here, but it estimates each job inside the run, from that run's history (make_rf_history_key)
+rf_hist, rf_vcs = train_rf_with_history(jobs_df, TRAIN_CUTOFF)
 
-# name: (ordering key, function that makes a fresh placement object)
-# A new placement object every run, so Round Robin's pointer never carries over between runs.
+# name: (function that makes the ordering key for a run's recorder, function that makes a fresh placement object)
+# Fresh every run, so nothing carries over: Round Robin's pointer, or the run's history.
 SCHEDULERS = {
     # Ordering schedulers (placement: best fit)
-    "FCFS + best fit": (fcfs_key, lambda: BestFit()),
-    "SJF-oracle": (sjf_oracle_key, lambda: BestFit()),
-    "ML-only (median)": (make_ml_key(median), lambda: BestFit()),
-    "ML-only (RF)": (make_ml_key(rf), lambda: BestFit()),
+    "FCFS + best fit": (lambda rec: fcfs_key, lambda: BestFit()),
+    "SJF-oracle": (lambda rec: sjf_oracle_key, lambda: BestFit()),
+    "ML-only (median)": (lambda rec: make_ml_key(median), lambda: BestFit()),
+    "ML-only (RF)": (lambda rec: make_ml_key(rf), lambda: BestFit()),
+    "ML-only (RF + history)": (
+        lambda rec: make_rf_history_key(rf_hist, rf_vcs, rec),
+        lambda: BestFit(),
+    ),
     # Placement schedulers (ordering: FCFS)
-    "FCFS + Round Robin": (fcfs_key, lambda: RoundRobin(machines)),
-    "FCFS + Least Loaded": (fcfs_key, lambda: LeastLoaded(machines)),
+    "FCFS + Round Robin": (lambda rec: fcfs_key, lambda: RoundRobin(machines)),
+    "FCFS + Least Loaded": (lambda rec: fcfs_key, lambda: LeastLoaded(machines)),
 }
 
 # Measurement window in seconds, the same unit as the recorder rows
@@ -57,12 +63,12 @@ print(
     f"{len(jobs)} jobs replayed, {sum(machines.values())} GPUs ({round(CLUSTER_FRACTION * 100)}% cluster)"
 )
 print(f"Measured: jobs submitted {W_START} to {W_END} (test period only)\n")
-print(f"{'Scheduler':<22}{'Mean wait (s)':>15}{'p95 wait (s)':>15}{'Makespan (s)':>15}")
+print(f"{'Scheduler':<26}{'Mean wait (s)':>15}{'p95 wait (s)':>15}{'Makespan (s)':>15}")
 
-for name, (key, make_placement) in SCHEDULERS.items():
-    # Fresh cluster, placement and recorder every run, so nothing carries over
+for name, (make_key, make_placement) in SCHEDULERS.items():
+    # Fresh cluster, placement and recorder every run, so nothing carries over.
     recorder = Recorder()
-    simulate(jobs, Cluster(machines), key, make_placement(), recorder)
+    simulate(jobs, Cluster(machines), make_key(recorder), make_placement(), recorder)
 
     # The whole trace was simulated; measure only the jobs submitted in the window
     rows = cohort(recorder.rows, start, end)
@@ -70,4 +76,4 @@ for name, (key, make_placement) in SCHEDULERS.items():
     mean = round(mean_wait(rows))
     p95 = round(p95_wait(rows))
     span = round(makespan(rows, start))
-    print(f"{name:<22}{mean:>15}{p95:>15}{span:>15}", flush=True)
+    print(f"{name:<26}{mean:>15}{p95:>15}{span:>15}", flush=True)
