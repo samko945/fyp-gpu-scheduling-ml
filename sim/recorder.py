@@ -14,6 +14,9 @@ class Recorder:
         self.snapshots = (
             {}
         )  # job_id -> its history features, taken when it was submitted
+        self.branches = (
+            {}
+        )  # job_id -> "ML" or "fallback", set by the hybrid keys (sim/ordering.py)
 
     def on_start(self, job, now, placement):
         self.rows[job.job_id] = {

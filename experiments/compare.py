@@ -12,18 +12,26 @@ from model.rf import rf_estimates, train_rf_with_history
 from model.split import TRAIN_CUTOFF
 from sim.cluster import Cluster
 from sim.engine import simulate
-from sim.recorder import Recorder
 from sim.load import load_jobs, load_machines, shrink
+from sim.recorder import Recorder
 from sim.metrics import (
     W_END,
     W_START,
+    by_branch,
     cohort,
     makespan,
     mean_wait,
     p95_wait,
     to_seconds,
 )
-from sim.ordering import fcfs_key, make_rf_history_key, make_ml_key, sjf_oracle_key
+from sim.ordering import (
+    fcfs_key,
+    make_hybrid_e_key,
+    make_hybrid_s_key,
+    make_ml_key,
+    make_rf_history_key,
+    sjf_oracle_key,
+)
 from sim.placement import BestFit, LeastLoaded, RoundRobin
 
 CLUSTER_FRACTION = 0.5
@@ -51,6 +59,15 @@ SCHEDULERS = {
         lambda rec: make_rf_history_key(rf_hist, rf_vcs, rec),
         lambda: BestFit(),
     ),
+    # Hybrids: same RF + history model for confident jobs, different fallback (sim/ordering.py)
+    "Hybrid-E": (
+        lambda rec: make_hybrid_e_key(rf_hist, rf_vcs, rec),
+        lambda: BestFit(),
+    ),
+    "Hybrid-S": (
+        lambda rec: make_hybrid_s_key(rf_hist, rf_vcs, rec),
+        lambda: BestFit(),
+    ),
     # Placement schedulers (ordering: FCFS)
     "FCFS + Round Robin": (lambda rec: fcfs_key, lambda: RoundRobin(machines)),
     "FCFS + Least Loaded": (lambda rec: fcfs_key, lambda: LeastLoaded(machines)),
@@ -65,6 +82,8 @@ print(
 print(f"Measured: jobs submitted {W_START} to {W_END} (test period only)\n")
 print(f"{'Scheduler':<26}{'Mean wait (s)':>15}{'p95 wait (s)':>15}{'Makespan (s)':>15}")
 
+branch_lines = []  # hybrid waits split by branch, printed after the main table
+
 for name, (make_key, make_placement) in SCHEDULERS.items():
     # Fresh cluster, placement and recorder every run, so nothing carries over.
     recorder = Recorder()
@@ -77,3 +96,16 @@ for name, (make_key, make_placement) in SCHEDULERS.items():
     p95 = round(p95_wait(rows))
     span = round(makespan(rows, start))
     print(f"{name:<26}{mean:>15}{p95:>15}{span:>15}", flush=True)
+
+    # Hybrids only: how many jobs took each branch, and their mean wait
+    if recorder.branches:
+        for branch, group in sorted(by_branch(rows, recorder.branches).items()):
+            share = 100 * len(group) / len(rows)
+            branch_lines.append(
+                f"{name:<26}{branch:>10}{len(group):>8}{share:>8.1f}%{round(mean_wait(group)):>15}{round(p95_wait(group)):>15}"
+            )
+
+print(
+    f"\n{'Hybrid':<26}{'Branch':>10}{'Jobs':>8}{'Share':>9}{'Mean wait (s)':>15}{'p95 wait (s)':>15}"
+)
+print("\n".join(branch_lines))

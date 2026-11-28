@@ -1,6 +1,8 @@
 # Ordering: decides which waiting job starts next
 # Each policy is a key function: job -> tuple. The waiting queue is sorted by it, smallest first. Tuples compare item by item, so later items only matter when the earlier ones are equal.
 
+import math
+
 from model.rf import job_row, predict_one
 
 
@@ -46,5 +48,60 @@ def make_rf_history_key(rf, vcs, recorder):
                 rf, job_row(job, vcs, recorder.snapshot(job))
             )
         return (estimates[job.job_id],) + tie_break(job)
+
+    return key
+
+
+# Hybrid: the RF orders jobs it is confident about, a simple rule handles the rest.
+# Confident = this user has at least MIN_HISTORY finished jobs in this VC in this run (hist_n).
+# Below that, the RF has little to go on for this user, so the job takes the fallback branch.
+# TODO: threshold fixed at 5, not swept or tuned on validation
+MIN_HISTORY = 5
+
+
+# Which branch a job takes, worked out once from its submit-time snapshot and stored in the recorder for reporting
+def hybrid_branch(job, recorder, threshold):
+    snap = recorder.snapshot(job)
+    branch = "ML" if snap["hist_n"] >= threshold else "fallback"
+    recorder.branches[job.job_id] = branch
+    return branch, snap
+
+
+# Hybrid-E (fallback to Estimate): every job gets an estimate and one SJF order.
+#   confident: RF estimate (same as ML-only RF + history)
+#   fallback: the VC's average duration so far (geometric mean of finished jobs, global if the VC has none)
+def make_hybrid_e_key(rf, vcs, recorder, threshold=MIN_HISTORY):
+    estimates = {}
+
+    def key(job):
+        if job.job_id not in estimates:
+            branch, snap = hybrid_branch(job, recorder, threshold)
+            if branch == "ML":
+                estimates[job.job_id] = predict_one(rf, job_row(job, vcs, snap))
+            elif math.isnan(snap["vc_mean_log"]):
+                # nothing has finished yet in the whole run (first jobs only): no estimate, so wait behind the rest
+                estimates[job.job_id] = math.inf
+            else:
+                estimates[job.job_id] = math.exp(snap["vc_mean_log"])
+        return (estimates[job.job_id],) + tie_break(job)
+
+    return key
+
+
+# Hybrid-S (fallback to Scheduler): two groups, confident jobs first.
+#   group 0 = confident jobs: shortest RF estimate first
+#   group 1 = fallback jobs: oldest first (all get estimate 0, so submit time decides)
+# Group 0 always sorts before group 1. A fallback job starts only if no confident job is waiting, or none fits.
+def make_hybrid_s_key(rf, vcs, recorder, threshold=MIN_HISTORY):
+    heads = {}  # job_id -> (group, estimate)
+
+    def key(job):
+        if job.job_id not in heads:
+            branch, snap = hybrid_branch(job, recorder, threshold)
+            if branch == "ML":
+                heads[job.job_id] = (0, predict_one(rf, job_row(job, vcs, snap)))
+            else:
+                heads[job.job_id] = (1, 0.0)
+        return heads[job.job_id] + tie_break(job)
 
     return key

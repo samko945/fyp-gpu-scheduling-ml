@@ -56,3 +56,11 @@ def makespan(rows, start=None):
     if start is None:
         start = min(row["submit"] for row in rows.values())
     return max(ends) - start
+
+
+# Split rows by the hybrid branch each job took (recorder.branches), so confident and fallback waits can be reported apart
+def by_branch(rows, branches):
+    groups = {}
+    for job_id, row in rows.items():
+        groups.setdefault(branches[job_id], {})[job_id] = row
+    return groups
