@@ -29,18 +29,18 @@ def features(df, vcs, history=None):
 
 # Random Forest regressor
 # Predict each job's duration from its features.
-#   - splits reduce variance (squared error)
-#   - each leaf holds the average label of its training jobs,
+#   - each split is chosen to reduce impurity (for regression: squared error)
+#   - each leaf node holds the average target of its training jobs,
 #   - the forest averages the answers of the trees instead of a majority vote
-# min_samples_leaf and max_depth are the two tuned settings. The defaults are the values chosen on the validation block (analysis/rf_tuning.py)
+# min_samples_leaf and max_depth are the two tuned hyperparameters. The defaults are the values chosen on the validation block (analysis/rf_tuning.py)
 def make_forest(min_samples_leaf, max_depth):
-    # Build the forest. Each setting has its own comment
+    # Build the forest. Each hyperparameter has its own comment
     return RandomForestRegressor(
         n_estimators=100,  # 100 trees
-        bootstrap=True,  # each tree learns from its own bootstrap sample of the data
-        max_features=1.0,  # every split looks at ALL features
-        max_depth=max_depth,  # how deep a tree may grow (None = no limit); shallower = less overfitting
-        min_samples_leaf=min_samples_leaf,  # fewest jobs a leaf may hold; larger = smoother, less overfitting
+        bootstrap=True,  # each tree is built from its own bootstrapped dataset (sampled with replacement)
+        max_features=1.0,  # random subset of features at each split: here all of them, so only bootstrap sampling makes the trees differ
+        max_depth=max_depth,  # maximum depth (None = no limit); shallower = less overfitting
+        min_samples_leaf=min_samples_leaf,  # minimum samples in each leaf; larger = smoother, less overfitting
         random_state=0,  # fixes the bootstrap randomness, so the same trees every run
         n_jobs=1,  # one CPU core: trees are averaged in the same order, so exactly the same result every run
     )
@@ -54,7 +54,7 @@ def rf_estimates(df, cutoff, min_samples_leaf=100, max_depth=5):
     rf = make_forest(min_samples_leaf, max_depth)
 
     # Train
-    # Label = logarithmic duration, not seconds: durations run from 1s to days, and on raw seconds the few multi-day jobs would dominate the errors.
+    # Target = logarithmic duration, not seconds: durations run from 1s to days, and on raw seconds the few multi-day jobs would dominate the errors.
     rf.fit(features(train_df, vcs), np.log(train_df["duration_s"]))
 
     # Estimate: run every job down all trees, average their answers (log duration), then turn it back into seconds
@@ -67,8 +67,8 @@ def rf_estimates(df, cutoff, min_samples_leaf=100, max_depth=5):
 
 # With history: train once on the training rows, then predict one job at a time inside the simulation (sim/ordering.py, make_rf_history_key).
 # Training history comes from the real trace; training rows only, so no test-period job is ever seen.
-# Returns (forest, vcs). Uses the leaf/depth chosen for the base RF on the validation block; not re-tuned for the new features.
-# TODO: settings reused, not re-tuned for the history features
+# Returns (forest, vcs). Uses the hyperparameters (leaf/depth) chosen for the base RF on the validation block; not re-tuned for the new features.
+# TODO: hyperparameters reused, not re-tuned for the history features
 def train_rf_with_history(df, cutoff, min_samples_leaf=100, max_depth=5):
     train_df = train_rows(df, cutoff)
     vcs = sorted(train_df["vc"].unique())
