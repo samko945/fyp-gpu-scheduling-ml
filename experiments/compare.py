@@ -19,9 +19,17 @@ from sim.metrics import (
     W_START,
     by_branch,
     cohort,
+    gpu_utilisation,
+    jain_index,
     makespan,
+    max_wait,
+    mean_pass_completion,
+    mean_turnaround,
     mean_wait,
+    only_pass,
     p95_wait,
+    p99_wait,
+    throughput,
     to_seconds,
 )
 from sim.ordering import (
@@ -79,33 +87,57 @@ start, end = to_seconds(W_START), to_seconds(W_END)
 print(
     f"{len(jobs)} jobs replayed, {sum(machines.values())} GPUs ({round(CLUSTER_FRACTION * 100)}% cluster)"
 )
-print(f"Measured: jobs submitted {W_START} to {W_END} (test period only)\n")
-print(f"{'Scheduler':<26}{'Mean wait (s)':>15}{'p95 wait (s)':>15}{'Makespan (s)':>15}")
+print(f"Measured: jobs submitted {W_START} to {W_END} (test period only)")
+print("All times in seconds\n")
 
-branch_lines = []  # hybrid waits split by branch, printed after the main table
+# Table 1, per job: the cohort's waits and completion times. Printed as each run finishes.
+# Table 2, cluster: the whole cluster over the window. Table 3: hybrid waits by branch.
+# Tables 2 and 3 are collected and printed at the end.
+print(
+    f"{'Scheduler':<26}{'Mean wait':>11}{'p95':>8}{'p99':>8}{'Max':>9}"
+    f"{'Turnaround':>12}{'Pass compl.':>13}{'Makespan':>10}"
+)
+cluster_lines = []
+branch_lines = []
 
 for name, (make_key, make_placement) in SCHEDULERS.items():
     # Fresh cluster, placement and recorder every run, so nothing carries over.
     recorder = Recorder()
     simulate(jobs, Cluster(machines), make_key(recorder), make_placement(), recorder)
 
-    # The whole trace was simulated; measure only the jobs submitted in the window
+    # Per-job metrics: only the jobs submitted in the window (the whole trace was simulated)
     rows = cohort(recorder.rows, start, end)
+    print(
+        f"{name:<26}{mean_wait(rows):>11.0f}{p95_wait(rows):>8.0f}{p99_wait(rows):>8.0f}{max_wait(rows):>9.0f}"
+        f"{mean_turnaround(rows):>12.0f}{mean_pass_completion(rows):>13.0f}{makespan(rows, start):>10.0f}",
+        flush=True,
+    )
 
-    mean = round(mean_wait(rows))
-    p95 = round(p95_wait(rows))
-    span = round(makespan(rows, start))
-    print(f"{name:<26}{mean:>15}{p95:>15}{span:>15}", flush=True)
+    # Cluster metrics: every job's run time inside the window, whenever it was submitted
+    everything = recorder.rows
+    passed = only_pass(everything)
+    cluster_lines.append(
+        f"{name:<26}{throughput(everything, start, end):>12.1f}{throughput(passed, start, end):>12.1f}"
+        f"{100 * gpu_utilisation(everything, machines, start, end):>10.1f}%"
+        f"{100 * gpu_utilisation(passed, machines, start, end):>10.1f}%"
+        f"{jain_index(everything, machines, start, end):>8.3f}"
+    )
 
-    # Hybrids only: how many jobs took each branch, and their mean wait
+    # Hybrids only: how many jobs took each branch, and their waits
     if recorder.branches:
         for branch, group in sorted(by_branch(rows, recorder.branches).items()):
             share = 100 * len(group) / len(rows)
             branch_lines.append(
-                f"{name:<26}{branch:>10}{len(group):>8}{share:>8.1f}%{round(mean_wait(group)):>15}{round(p95_wait(group)):>15}"
+                f"{name:<26}{branch:>10}{len(group):>8}{share:>8.1f}%"
+                f"{mean_wait(group):>11.0f}{p95_wait(group):>8.0f}{p99_wait(group):>8.0f}{max_wait(group):>9.0f}"
             )
 
 print(
-    f"\n{'Hybrid':<26}{'Branch':>10}{'Jobs':>8}{'Share':>9}{'Mean wait (s)':>15}{'p95 wait (s)':>15}"
+    f"\n{'Scheduler':<26}{'Jobs/h':>12}{'Pass jobs/h':>12}{'GPU util':>11}{'Pass util':>11}{'Jain':>8}"
+)
+print("\n".join(cluster_lines))
+
+print(
+    f"\n{'Hybrid':<26}{'Branch':>10}{'Jobs':>8}{'Share':>9}{'Mean wait':>11}{'p95':>8}{'p99':>8}{'Max':>9}"
 )
 print("\n".join(branch_lines))

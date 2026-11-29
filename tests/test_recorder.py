@@ -26,5 +26,6 @@ def test_start_then_finish():
         "submit": 10,
         "start": 15,
         "end": 115,
+        "status": "Pass",
         "placement": {"m1": 2},
     }

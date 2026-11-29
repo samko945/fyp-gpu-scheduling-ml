@@ -23,6 +23,7 @@ class Recorder:
             "submit": job.submit,
             "start": now,
             "end": None,  # later updated by on_finish
+            "status": job.status,  # Pass / Failed / Killed, for the Pass-only metrics
             "placement": dict(
                 placement
             ),  # copy, so later changes to placement don't leak in
