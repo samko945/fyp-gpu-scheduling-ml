@@ -65,7 +65,7 @@ def rf_estimates(df, cutoff, min_samples_leaf=100, max_depth=5):
     return dict(zip(df["job_id"], estimates))
 
 
-# With history: train once on the training rows, then predict one job at a time inside the simulation (sim/ordering.py, make_rf_history_key).
+# With history: train once on the training rows, then predict one job at a time inside the simulation (sim/ordering.py, make_history_key).
 # Training history comes from the real trace; training rows only, so no test-period job is ever seen.
 # Returns (forest, vcs). Uses the hyperparameters (leaf/depth) chosen for the base RF on the validation block; not re-tuned for the new features.
 # TODO: hyperparameters reused, not re-tuned for the history features

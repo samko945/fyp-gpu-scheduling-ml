@@ -8,6 +8,7 @@
 import pandas as pd
 
 from model.baseline import median_estimates
+from model.mlp import mlp_predict_one, train_mlp_with_history
 from model.rf import rf_estimates, train_rf_with_history
 from model.split import TRAIN_CUTOFF
 from sim.cluster import Cluster
@@ -34,10 +35,10 @@ from sim.metrics import (
 )
 from sim.ordering import (
     fcfs_key,
+    make_history_key,
     make_hybrid_e_key,
     make_hybrid_s_key,
     make_ml_key,
-    make_rf_history_key,
     sjf_oracle_key,
 )
 from sim.placement import BestFit, LeastLoaded, RoundRobin
@@ -52,8 +53,10 @@ machines = shrink(load_machines("data/machines.parquet"), CLUSTER_FRACTION)
 jobs_df = pd.read_parquet("data/jobs.parquet")
 median = median_estimates(jobs_df, TRAIN_CUTOFF)
 rf = rf_estimates(jobs_df, TRAIN_CUTOFF)
-# RF with history: trained once here, but it estimates each job inside the run, from that run's history (make_rf_history_key)
+# RF with history: trained once here, but it estimates each job inside the run, from that run's history (make_history_key)
 rf_hist, rf_vcs = train_rf_with_history(jobs_df, TRAIN_CUTOFF)
+# Small neural network (MLP) on the same inputs, as a model-type comparison (settings chosen in analysis/model_comparison.py)
+mlp, mlp_vcs = train_mlp_with_history(jobs_df, TRAIN_CUTOFF)
 
 # name: (function that makes the ordering key for a run's recorder, function that makes a fresh placement object)
 # Fresh every run, so nothing carries over: Round Robin's pointer, or the run's history.
@@ -64,7 +67,7 @@ SCHEDULERS = {
     "ML-only (median)": (lambda rec: make_ml_key(median), lambda: BestFit()),
     "ML-only (RF)": (lambda rec: make_ml_key(rf), lambda: BestFit()),
     "ML-only (RF + history)": (
-        lambda rec: make_rf_history_key(rf_hist, rf_vcs, rec),
+        lambda rec: make_history_key(rf_hist, rf_vcs, rec),
         lambda: BestFit(),
     ),
     # Hybrids: same RF + history model for confident jobs, different fallback (sim/ordering.py)
@@ -74,6 +77,15 @@ SCHEDULERS = {
     ),
     "Hybrid-S": (
         lambda rec: make_hybrid_s_key(rf_hist, rf_vcs, rec),
+        lambda: BestFit(),
+    ),
+    # Same as two rows above, with the MLP instead of the RF: does the model type change the scheduling result?
+    "ML-only (MLP + history)": (
+        lambda rec: make_history_key(mlp, mlp_vcs, rec, predict=mlp_predict_one),
+        lambda: BestFit(),
+    ),
+    "Hybrid-S (MLP)": (
+        lambda rec: make_hybrid_s_key(mlp, mlp_vcs, rec, predict=mlp_predict_one),
         lambda: BestFit(),
     ),
     # Placement schedulers (ordering: FCFS)

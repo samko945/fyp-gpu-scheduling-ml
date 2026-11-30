@@ -11,7 +11,7 @@ from sim.cluster import Cluster
 from sim.engine import simulate
 from sim.recorder import Recorder
 from sim.load import TRACE_START, Job
-from sim.ordering import fcfs_key, make_rf_history_key
+from sim.ordering import fcfs_key, make_history_key
 from sim.placement import BestFit
 
 
@@ -113,7 +113,7 @@ def test_history_reaches_the_estimate():
     recorder = Recorder()
     recorder.history.add("fast", "A", 10)
     recorder.history.add("slow", "A", 10000)
-    key = make_rf_history_key(rf, vcs, recorder)
+    key = make_history_key(rf, vcs, recorder)
     fast = key(make_job(1, 0, 100, user="fast"))[0]
     slow = key(make_job(2, 0, 100, user="slow"))[0]
     assert fast < slow

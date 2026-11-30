@@ -1,6 +1,6 @@
 # Recorder: the main event loop in simulate tells it when each job starts and ends
 # It only stores raw rows ... metrics are computed from them afterwards so changing a metric never means re-running a simulation.
-# It also keeps this run's history (jobs finished so far), which the ML schedulers read (sim/ordering.py, make_rf_history_key).
+# It also keeps this run's history (jobs finished so far), which the ML schedulers read (sim/ordering.py, make_history_key).
 
 from model.history import History
 
