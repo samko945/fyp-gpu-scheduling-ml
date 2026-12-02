@@ -9,6 +9,7 @@ __pycache__/
 
 # Derived data (regenerate from analysis/explore.ipynb)
 data/
+results/
 
 # Project docs (kept local)
 docs/

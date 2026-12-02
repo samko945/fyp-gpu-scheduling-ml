@@ -1,9 +1,14 @@
 # python -m experiments.compare
 
 # Compare: run every scheduler on the same jobs and cluster, then print a table.
+# Also saves the results for the figures (docs/figures.md) in results/:
+#   summary.csv: one row per scheduler, every printed metric
+#   waits.csv: one row per measured (cohort) job per scheduler
 # A scheduler = ordering (which waiting job starts next) + placement (which machine it goes on).
 # Each comparison changes only one of the two:
 #   ordering schedulers all use best fit; placement schedulers all use FCFS ordering.
+
+from pathlib import Path
 
 import pandas as pd
 
@@ -44,6 +49,7 @@ from sim.ordering import (
 from sim.placement import BestFit, LeastLoaded, RoundRobin
 
 CLUSTER_FRACTION = 0.5
+RESULTS = Path("results")
 
 jobs = load_jobs("data/jobs.parquet")
 machines = shrink(load_machines("data/machines.parquet"), CLUSTER_FRACTION)
@@ -111,6 +117,9 @@ print(
 )
 cluster_lines = []
 branch_lines = []
+# Saved at the end: one dict per scheduler, and one dict per cohort job per scheduler
+summary = []
+job_waits = []
 
 for name, (make_key, make_placement) in SCHEDULERS.items():
     # Fresh cluster, placement and recorder every run, so nothing carries over.
@@ -119,21 +128,51 @@ for name, (make_key, make_placement) in SCHEDULERS.items():
 
     # Per-job metrics: only the jobs submitted in the window (the whole trace was simulated)
     rows = cohort(recorder.rows, start, end)
-    print(
-        f"{name:<26}{mean_wait(rows):>11.0f}{p95_wait(rows):>8.0f}{p99_wait(rows):>8.0f}{max_wait(rows):>9.0f}"
-        f"{mean_turnaround(rows):>12.0f}{mean_pass_completion(rows):>13.0f}{makespan(rows, start):>10.0f}",
-        flush=True,
-    )
-
     # Cluster metrics: every job's run time inside the window, whenever it was submitted
     everything = recorder.rows
     passed = only_pass(everything)
-    cluster_lines.append(
-        f"{name:<26}{throughput(everything, start, end):>12.1f}{throughput(passed, start, end):>12.1f}"
-        f"{100 * gpu_utilisation(everything, machines, start, end):>10.1f}%"
-        f"{100 * gpu_utilisation(passed, machines, start, end):>10.1f}%"
-        f"{jain_index(everything, machines, start, end):>8.3f}"
+    # Every metric once, in one dict: printed below and saved to summary.csv
+    m = {
+        "scheduler": name,
+        "mean_wait": mean_wait(rows),
+        "p95_wait": p95_wait(rows),
+        "p99_wait": p99_wait(rows),
+        "max_wait": max_wait(rows),
+        "mean_turnaround": mean_turnaround(rows),
+        "mean_pass_completion": mean_pass_completion(rows),
+        "makespan": makespan(rows, start),
+        "jobs_per_h": throughput(everything, start, end),
+        "pass_jobs_per_h": throughput(passed, start, end),
+        "gpu_util": gpu_utilisation(everything, machines, start, end),
+        "pass_gpu_util": gpu_utilisation(passed, machines, start, end),
+        "jain": jain_index(everything, machines, start, end),
+    }
+    summary.append(m)
+    print(
+        f"{name:<26}{m['mean_wait']:>11.0f}{m['p95_wait']:>8.0f}{m['p99_wait']:>8.0f}{m['max_wait']:>9.0f}"
+        f"{m['mean_turnaround']:>12.0f}{m['mean_pass_completion']:>13.0f}{m['makespan']:>10.0f}",
+        flush=True,
     )
+    cluster_lines.append(
+        f"{name:<26}{m['jobs_per_h']:>12.1f}{m['pass_jobs_per_h']:>12.1f}"
+        f"{100 * m['gpu_util']:>10.1f}%"
+        f"{100 * m['pass_gpu_util']:>10.1f}%"
+        f"{m['jain']:>8.3f}"
+    )
+
+    # Each cohort job's wait, for the wait CDF and the hybrid branch figures.
+    # branch: "ML" or "fallback" for the hybrids, empty for every other scheduler
+    for job_id, row in rows.items():
+        job_waits.append(
+            {
+                "scheduler": name,
+                "job_id": job_id,
+                "submit": row["submit"],
+                "wait": row["start"] - row["submit"],
+                "status": row["status"],
+                "branch": recorder.branches.get(job_id, ""),
+            }
+        )
 
     # Hybrids only: how many jobs took each branch, and their waits
     if recorder.branches:
@@ -153,3 +192,9 @@ print(
     f"\n{'Hybrid':<26}{'Branch':>10}{'Jobs':>8}{'Share':>9}{'Mean wait':>11}{'p95':>8}{'p99':>8}{'Max':>9}"
 )
 print("\n".join(branch_lines))
+
+# Save for the figures. Times in seconds since TRACE_START, like the recorder rows.
+RESULTS.mkdir(exist_ok=True)
+pd.DataFrame(summary).to_csv(RESULTS / "summary.csv", index=False)
+pd.DataFrame(job_waits).to_csv(RESULTS / "waits.csv", index=False)
+print(f"\nSaved {RESULTS / 'summary.csv'} and {RESULTS / 'waits.csv'}")

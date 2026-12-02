@@ -7,6 +7,7 @@
 
 import pickle
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -132,3 +133,8 @@ print(
 print(
     f"Chosen MLP: {chosen['predictor']} (log-MAE {chosen['log_mae']:.3f}; best {best_log_mae:.3f})"
 )
+
+# Save for the figures (docs/figures.md): one row per predictor. The MLP rows also hold their hyperparameters
+Path("results").mkdir(exist_ok=True)
+pd.DataFrame(results).to_csv("results/model_accuracy.csv", index=False)
+print("\nSaved results/model_accuracy.csv")
