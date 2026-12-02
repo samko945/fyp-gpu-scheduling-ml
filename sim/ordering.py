@@ -56,7 +56,8 @@ def make_history_key(model, vcs, recorder, predict=predict_one):
 # Hybrid: the RF orders jobs it is confident about, a simple rule handles the rest.
 # Confident = this user has at least MIN_HISTORY finished jobs in this VC in this run (hist_n).
 # Below that, the RF has little to go on for this user, so the job takes the fallback branch.
-# TODO: threshold fixed at 5, not swept or tuned on validation
+# Threshold fixed at 5 before running (not tuned on validation).
+# experiments/threshold_sweep.py shows how sensitive the hybrids are to it.
 MIN_HISTORY = 5
 
 
