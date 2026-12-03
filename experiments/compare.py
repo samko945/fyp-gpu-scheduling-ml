@@ -77,11 +77,11 @@ SCHEDULERS = {
         lambda: BestFit(),
     ),
     # Hybrids: same RF + history model for confident jobs, different fallback (sim/ordering.py)
-    "Hybrid-E": (
+    "Hybrid-E (RF + history)": (
         lambda rec: make_hybrid_e_key(rf_hist, rf_vcs, rec),
         lambda: BestFit(),
     ),
-    "Hybrid-S": (
+    "Hybrid-S (RF + history)": (
         lambda rec: make_hybrid_s_key(rf_hist, rf_vcs, rec),
         lambda: BestFit(),
     ),
@@ -90,7 +90,7 @@ SCHEDULERS = {
         lambda rec: make_history_key(mlp, mlp_vcs, rec, predict=mlp_predict_one),
         lambda: BestFit(),
     ),
-    "Hybrid-S (MLP)": (
+    "Hybrid-S (MLP + history)": (
         lambda rec: make_hybrid_s_key(mlp, mlp_vcs, rec, predict=mlp_predict_one),
         lambda: BestFit(),
     ),

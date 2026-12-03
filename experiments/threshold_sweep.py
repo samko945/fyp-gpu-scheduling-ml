@@ -6,7 +6,7 @@
 #   high threshold: more jobs fall back (Hybrid-S: oldest first, so closer to FCFS)
 # Same jobs, cluster, window and model as experiments/compare.py; only the threshold changes.
 # ML-only, FCFS and the oracle don't depend on the threshold: take them from results/summary.csv.
-# Saves results/threshold_sweep.csv for the figure (docs/figures.md, Fig 5.8).
+# Saves results/threshold_sweep.csv for the figure 5.7.
 
 from pathlib import Path
 
@@ -38,7 +38,10 @@ THRESHOLDS = [1, 3, 5, 10, 20]
 CLUSTER_FRACTION = 0.5
 RESULTS = Path("results")
 
-HYBRIDS = {"Hybrid-E": make_hybrid_e_key, "Hybrid-S": make_hybrid_s_key}
+HYBRIDS = {
+    "Hybrid-E (RF + history)": make_hybrid_e_key,
+    "Hybrid-S (RF + history)": make_hybrid_s_key,
+}
 
 jobs = load_jobs("data/jobs.parquet")
 machines = shrink(load_machines("data/machines.parquet"), CLUSTER_FRACTION)
@@ -60,8 +63,7 @@ for threshold in THRESHOLDS:
         simulate(jobs, Cluster(machines), key, BestFit(), recorder)
 
         rows = cohort(recorder.rows, start, end)
-        # Share of measured jobs that took the fallback branch, reported at every threshold,
-        # so "hybrid close to ML-only" can be read as "few jobs fell back"
+        # Share of measured jobs that took the fallback branch, reported at every threshold, so "hybrid close to ML-only" can be read as "few jobs fell back"
         n_fallback = sum(recorder.branches[j] == "fallback" for j in rows)
         m = {
             "hybrid": name,
