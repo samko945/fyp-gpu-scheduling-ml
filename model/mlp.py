@@ -17,7 +17,7 @@ from model.split import train_rows
 # A pipeline: three steps run in order, both when training and when predicting.
 #
 # 1. Fill missing history values (NaN: no job had finished yet) with the feature's median.
-#    Unlike the RF, a neural network can't handle NaN.
+#    Unlike the RF, a neural network can't handle NaN
 #
 # 2. Scale every feature to mean 0, std 1. Otherwise big numbers (hist_n can be in the thousands)
 #    swamp small ones (the 0/1 VC features), and training is slow and unstable.

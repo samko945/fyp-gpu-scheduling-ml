@@ -19,10 +19,8 @@ from model.mlp import train_mlp_with_history
 from model.rf import features, rf_estimates, train_rf_with_history
 from model.split import TRAIN_CUTOFF, VAL_CUTOFF, val_rows
 
-# The grid is fixed. Don't widen it after seeing the scores.
-# Round 1 (4 settings: (32,) and (64, 32) x alpha 0.0001 and 0.01, learning rate 0.001) gave too small a search next to the RF's 30,
-# so round 2 below was fixed BEFORE running it, to give the MLP a similar tuning effort. Round 1 is part of it.
-# one layer of 32 or 64, or two layers (64 then 32)
+# The grid is fixed. Does not change after seeing the scores.
+# Round 1 (4 settings: (32,) and (64, 32) x alpha 0.0001 and 0.01, learning rate 0.001) gave too small a search next to the RF's 30, so round 2 below was fixed BEFORE running it, to give the MLP a similar tuning effort. Round 1 is part of it.one layer of 32 or 64, or two layers (64 then 32)
 HIDDEN_GRID = [(32,), (64,), (64, 32)]
 ALPHA_GRID = [0.0001, 0.01, 1.0]  # weight penalty: small, medium, large
 LEARNING_RATE_GRID = [0.001, 0.01]  # size of each weight update
@@ -34,11 +32,11 @@ jobs = jobs[jobs["submitted_time"] < TRAIN_CUTOFF]  # drop the test period first
 val_jobs = val_rows(jobs, VAL_CUTOFF, TRAIN_CUTOFF)
 val_true_s = val_jobs["duration_s"].to_numpy()
 
-# Validation jobs' history: only jobs that had finished by each job's submit (replay over real times)
+# Validation jobs history: only jobs that had finished by each job's submit (replay over real times)
 val_history = replay_features(jobs).loc[val_jobs.index]
 
 
-# log-MAE (primary, as in the RF tuning) and median absolute error in seconds
+# log-MAE and median absolute error in seconds
 def score(val_est_s):
     log_mae = np.mean(np.abs(np.log(val_est_s) - np.log(val_true_s)))
     return log_mae, np.median(np.abs(val_est_s - val_true_s))
@@ -56,8 +54,8 @@ def timed(f, *args, **kwargs):
     return result, time.perf_counter() - t0
 
 
-# Cost of a model trained with history: training time, time to predict all validation jobs, size on disk.
-# Training time includes replaying the history (the same for every model, timed separately below).
+# Cost of a model trained with history: training time, time to predict all validation jobs, size on disk
+# Training time includes replaying the history (the same for every model, timed separately below)
 def report_cost(name, model_and_vcs, train_s):
     model, vcs = model_and_vcs
     X = features(val_jobs, vcs, val_history)
