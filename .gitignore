@@ -7,8 +7,5 @@ paper/
 __pycache__/
 *.pyc
 
-# Derived results (regenerate with the experiments)
-results/
-
 # Project docs (kept local)
 docs/
